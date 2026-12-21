@@ -16,7 +16,6 @@ interface CategoryDto {
 interface AdSitemapDto {
   id: number;
   title: string;
-  created_at: string;
 }
 
 interface ContentPageDto {
@@ -39,7 +38,6 @@ async function fetchJson<T>(path: string, revalidate: number, fallback: T): Prom
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const origin = siteOrigin();
 
   const [categories, ads, pages] = await Promise.all([
@@ -62,13 +60,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const categoryEntries = categories.flatMap((cat) => {
     const root = {
       url: `${origin}/?cat=${encodeURIComponent(cat.slug)}`,
-      lastModified: now,
       changeFrequency: "daily" as const,
       priority: 0.8,
     };
     const subs = cat.subcategories.map((sub) => ({
       url: `${origin}/?cat=${encodeURIComponent(cat.slug)}&sub=${encodeURIComponent(sub.slug)}`,
-      lastModified: now,
       changeFrequency: "daily" as const,
       priority: 0.7,
     }));
@@ -77,25 +73,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const urgentRoot = {
     url: `${origin}/?urgent=1`,
-    lastModified: now,
     changeFrequency: "daily" as const,
     priority: 0.7,
   };
   const urgentCategoryEntries = categories.map((cat) => ({
     url: `${origin}/?urgent=1&cat=${encodeURIComponent(cat.slug)}`,
-    lastModified: now,
     changeFrequency: "daily" as const,
     priority: 0.6,
   }));
 
-  const adEntries = ads.slice(0, SITEMAP_MAX_URLS).map((ad) => {
+  const adEntries = ads.map((ad) => {
     const slug = slugify(ad.title);
     const path = slug
       ? `/advertisements/${ad.id}-${slug}`
       : `/advertisements/${ad.id}`;
     return {
       url: `${origin}${path}`,
-      lastModified: ad.created_at ? new Date(ad.created_at) : now,
       changeFrequency: "weekly" as const,
       priority: 0.6,
     };
@@ -106,7 +99,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((p) => p.slug !== "contacts" && p.slug !== "pricing")
     .map((p) => ({
       url: `${origin}/docs/${p.slug}`,
-      lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.3,
     }));
@@ -114,7 +106,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...staticRoutes.map((r) => ({
       url: `${origin}${r.path}`,
-      lastModified: now,
       changeFrequency: r.changeFrequency,
       priority: r.priority,
     })),
@@ -123,5 +114,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     urgentRoot,
     ...urgentCategoryEntries,
     ...adEntries,
-  ];
+  ]
+    .slice(0, SITEMAP_MAX_URLS)
+    .map((entry) => ({
+      ...entry,
+      url: entry.url
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&apos;"),
+    }));
 }
